@@ -1,0 +1,24 @@
+.x-coverage {
+  color: #415a74;
+  font-size: 12px;
+  line-height: 1.65;
+  margin-bottom: 22px;
+  overflow-wrap: anywhere;
+}
+.x-coverage .status-line { margin-bottom: 2px; }
+.x-dates { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 18px; }
+.x-coverage details { margin-top: 6px; }
+.x-coverage summary { cursor: pointer; font-weight: 700; }
+.x-coverage summary:focus-visible { outline: 2px solid #365f85; outline-offset: 2px; }
+.x-coverage .x-warning {
+  background: #fff8eb;
+  border-left: 3px solid #b38c4e;
+  padding: 7px 12px;
+  color: #734615;
+}
+.x-coverage p { margin: 6px 0 0; }
+@media (max-width: 640px) {
+  .x-coverage { font-size: 11px; margin-bottom: 16px; }
+  .x-dates { flex-direction: column; }
+  .x-coverage .x-warning { padding: 6px 8px; }
+}

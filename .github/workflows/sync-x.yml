@@ -1,0 +1,46 @@
+name: Sync verified public X posts
+
+on:
+  schedule:
+    # Follow LeeGPT's 09:00 / 21:00 KST collection by two hours.
+    - cron: '17 2,14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: verified-x-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify merge invariants
+        run: python -m unittest discover -s scripts -p 'test_sync*.py'
+      - name: Validate and sync published posts
+        id: sync
+        continue-on-error: true
+        run: python scripts/sync_x.py
+      - name: Commit only the validated dashboard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/dashboard.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: sync verified X posts and coverage"
+          git push origin HEAD:main
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Flag missing, stale or invalid feeds
+        if: steps.sync.outcome == 'failure'
+        run: exit 1
