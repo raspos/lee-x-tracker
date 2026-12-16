@@ -25,11 +25,15 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify merge invariants
-        run: python -m unittest discover -s scripts -p 'test_sync*.py'
+        run: |
+          python -m unittest discover -s scripts -p 'test_*.py'
+          python scripts/review_x.py check
       - name: Validate and sync published posts
         id: sync
         continue-on-error: true
         run: python scripts/sync_x.py
+      - name: Verify direct reviews after merging posts
+        run: python scripts/review_x.py check
       - name: Commit only the validated dashboard
         env:
           GH_TOKEN: ${{ github.token }}
