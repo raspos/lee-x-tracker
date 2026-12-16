@@ -6,6 +6,12 @@
   overflow-wrap: anywhere;
 }
 .x-coverage .status-line { margin-bottom: 2px; }
+.x-excluded { margin: 2px 0 4px; font-weight: 600; }
+.x-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.x-attachments a { padding: 7px 10px; background: #edf2f7; color: #244f72; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+.x-attachments a:hover, .x-attachments a:focus-visible { text-decoration: underline; }
+.post-card .card-grid:has(.x-excluded-tag) { grid-template-columns: minmax(0, 1fr); }
+.tags .x-excluded-tag { background: #eef3f7; color: #465e74; }
 .x-dates { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 18px; }
 .x-coverage details { margin-top: 6px; }
 .x-coverage summary { cursor: pointer; font-weight: 700; }

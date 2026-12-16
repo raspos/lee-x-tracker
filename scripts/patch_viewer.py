@@ -7,7 +7,8 @@ import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-IMPORT = 'import {renderCoverage,metricsNote,renderPostSource} from "./x-coverage.js";\n'
+IMPORT = ('import {renderCoverage,metricsNote,renderPostSource,renderStatusFilter,analysisStatus,'
+          'analysisNotice,postHeadline,hasSharedLink} from "./x-coverage.js?v=2";\n')
 STATUS = (
     'O.jsxs("div",{className:"status-line",children:[O.jsxs("span",{children:['
     'O.jsx("b",{children:Zr(e.counts.total)}),"개 게시물 · ",O.jsx("b",{children:Zr(e.counts.analyzed)}),'
@@ -43,6 +44,28 @@ CHANGES = [
     ('u.metrics[t]', 'u.metrics?.[t]', 1),
     ('Zr(e.metrics[a])', 'Zr(e.metrics?.[a])', 2),
     ('H.metrics.views!=null', 'H.metrics?.views!=null', 2),
+    # The archive status is independent of original / reply / quote.
+    ('(!t.article||r.links.length>0)',
+     '(!t.status||analysisStatus(r)===t.status)&&(!t.article||hasSharedLink(r))', 1),
+    ('O.jsx("select",{"aria-label":"AI 지수"',
+     'renderStatusFilter(O,e.status,n),O.jsx("select",{"aria-label":"AI 지수"', 1),
+    ('e.text?e.text.slice(0,240)+(e.text.length>240?"…":""):"원문은 X에서 확인할 수 있습니다."',
+     'postHeadline(e)||(e.text?e.text.slice(0,240)+(e.text.length>240?"…":""):"원문은 X에서 확인할 수 있습니다.")', 1),
+    ('className:"pending",children:e.kind==="repost"?"언어 평가 대상 제외":"AI 분석 대기"',
+     'className:analysisStatus(e)==="pending"?"pending":"x-excluded-tag",children:analysisNotice(e)', 1),
+    ('O.jsx(MN,{p:e})', '(e.analysis||analysisStatus(e)==="pending")&&O.jsx(MN,{p:e})', 1),
+    ('children:"이 게시물의 본문을 아직 수집하지 못했습니다. X 원문 링크에서 확인해주세요."',
+     'children:postHeadline(e)||"이 게시물의 본문을 아직 수집하지 못했습니다. X 원문 링크에서 확인해주세요."', 1),
+    ('e.kind==="repost"?"리트윗에는 대통령 본인의 언어 점수를 부여하지 않습니다.":"AI 분석이 아직 실행되지 않았습니다."',
+     'analysisNotice(e,true)', 1),
+    ('const p=(h.text?.split(', 'const p=postHeadline(h)||(h.text?.split(', 1),
+    ('제목은 원문 첫 줄입니다.', '본문이 있는 글은 첫 줄을, 링크·첨부 전용 글은 공유 형식을 표시합니다.', 1),
+    ('note:"리트윗에는 대통령 본인의 언어 점수를 부여하지 않습니다."',
+     'note:"리트윗과 별도 발언 없이 링크·영상·첨부만 공유한 글은 언어 분석에서 제외합니다."', 1),
+    ('리트윗·미분석은 공지·기타에 포함합니다.',
+     '리트윗과 분석 제외·대기 게시물은 공지·기타에 포함합니다.', 1),
+    ('리트윗은 게시량에 포함하고 언어 평가에서 제외합니다.',
+     '짧은 글도 작성자와 본문이 확인되면 언어 분석에 포함합니다. 리트윗과 링크·영상·첨부 전용 글은 게시량에 포함하고 언어 평가에서 제외합니다.', 1),
 ]
 
 

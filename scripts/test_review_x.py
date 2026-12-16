@@ -2,7 +2,7 @@ import copy
 import json
 import unittest
 from datetime import datetime
-from review_x import DASHBOARD, KST, MODEL, apply, check, pending
+from review_x import DASHBOARD, KST, MODEL, apply, check, counts, pending
 
 
 class ReviewTests(unittest.TestCase):
@@ -56,3 +56,23 @@ class ReviewTests(unittest.TestCase):
         self.post["text_review_needed"] = False
         self.post["text"] = " "
         self.assertFalse(pending(self.db))
+
+    def test_accepts_short_comment_but_skips_link_and_media_only(self):
+        for text in ["네", "약속한 건 꼭 합니다! https://t.co/abc", "4년만에 실행중", "함께 보세요! video.mp4"]:
+            self.post["text"] = text
+            self.assertIn(self.post["id"], pending(self.db))
+        for text in ["https://t.co/xyz", "https://t.co/a\nhttps://t.co/b",
+                     "&lt;1111.mp4&gt;\nhttps://youtu.be/test", "photo.jpg", "pic.twitter.com/abc"]:
+            self.post["text"] = text
+            self.assertFalse(pending(self.db))
+            self.assertEqual(counts(self.db["posts"])["analysis_eligible"], 1)
+
+    def test_nontext_declared_ineligible_even_with_caption_metadata(self):
+        self.post["content_kind"] = "media_only"
+        self.assertFalse(pending(self.db))
+        with self.assertRaises(ValueError):
+            apply(self.db, {self.post["id"]: self.draft}, self.now)
+        self.post["analysis"] = self.draft
+        self.db["counts"] = counts(self.db["posts"])
+        with self.assertRaises(ValueError):
+            check(self.db)

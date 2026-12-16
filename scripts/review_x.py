@@ -1,7 +1,9 @@
 """Prepare, validate and apply direct Codex readings. No model or network client."""
 import argparse
 import hashlib
+import html
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -10,6 +12,45 @@ MODEL = "Codex"
 VERSION = "direct-1"
 KST = timezone(timedelta(hours=9))
 FIELDS = {"topics", "purpose", "secondary_purposes", "target", "scores", "summary", "keywords"}
+CONTENT_KINDS = ("text", "link_only", "media_only", "video_only")
+LINK = re.compile(r"https?://[^\s<>]+", re.I)
+PICTURE = re.compile(r"(?:https?://)?pic\.(?:twitter|x)\.com/\S+", re.I)
+VIDEO_LINK = re.compile(r"https?://(?:(?:www\.|m\.)?youtube\.com|youtu\.be)/", re.I)
+VIDEO_FILE = re.compile(r"[^<>\n]+\.(?:mp4|mov|webm|avi|m4v|mkv)", re.I)
+OTHER_MEDIA_FILE = re.compile(r"[^<>\n]+\.(?:png|jpe?g|gif|webp|mp3|wav)", re.I)
+
+
+def content_kind(post):
+    """Distinguish a verified post from text we can actually score."""
+    kind = post.get("content_kind", "text")
+    if kind not in CONTENT_KINDS:
+        raise ValueError("invalid content kind")
+    if kind != "text":
+        return kind
+    text = html.unescape(post.get("text") or "")
+    body = LINK.sub("", PICTURE.sub("", text)).strip()
+    # A short original comment remains eligible, even before a link.
+    if not body:
+        if VIDEO_LINK.search(text):
+            return "video_only"
+        return "media_only" if not text.strip() or PICTURE.search(text) else "link_only"
+    if body.startswith("<") and body.endswith(">"):
+        filename = body[1:-1].strip()
+    elif any(c.isspace() for c in body):
+        # An actual comment before a filename is still original language.
+        return "text"
+    else:
+        filename = body
+    if VIDEO_FILE.fullmatch(filename):
+        return "video_only"
+    if OTHER_MEDIA_FILE.fullmatch(filename):
+        return "media_only"
+    return "text"
+
+
+def eligible(post):
+    return (post["kind"] != "repost" and not post.get("text_review_needed")
+            and content_kind(post) == "text")
 
 
 def key(post):
@@ -18,8 +59,7 @@ def key(post):
 
 
 def reviewable(post):
-    return (post["kind"] != "repost" and not post.get("text_review_needed")
-            and bool((post.get("text") or "").strip()) and post.get("analysis") is None)
+    return eligible(post) and post.get("analysis") is None
 
 
 def pending(db):
@@ -40,7 +80,7 @@ def words(values, low, high):
 
 def validate(post, a, taxonomy):
     pid = post["id"]
-    require(post["kind"] != "repost" and a.get("source_sha256") == key(post), f"{pid}: stale review")
+    require(eligible(post) and a.get("source_sha256") == key(post), f"{pid}: stale review")
     require(words(a["topics"], 1, 3) and set(a["topics"]) <= set(taxonomy["topics"]), f"{pid}: topics")
     require(words(a["secondary_purposes"], 0, 2) and a["purpose"] not in a["secondary_purposes"]
             and {a["purpose"], *a["secondary_purposes"]} <= set(taxonomy["purposes"]), f"{pid}: purpose")
@@ -62,8 +102,9 @@ def validate(post, a, taxonomy):
 
 
 def counts(posts):
-    return {"total": len(posts), "analysis_eligible": sum(p["kind"] != "repost" for p in posts),
-            "analyzed": sum(p.get("analysis") is not None for p in posts)}
+    active = [p for p in posts if eligible(p)]
+    return {"total": len(posts), "analysis_eligible": len(active),
+            "analyzed": sum(p.get("analysis") is not None for p in active)}
 
 
 def check(db):
@@ -74,7 +115,7 @@ def check(db):
         a = p.get("analysis")
         if not a:
             continue
-        require(p["kind"] != "repost", "repost cannot carry a language analysis")
+        require(eligible(p), f"{p['id']}: post cannot carry a language analysis")
         if a.get("model") == MODEL:
             quotes += validate(p, a, db["taxonomy"])
             direct += 1

@@ -18,7 +18,7 @@ def baseline():
     return {"last_success": "2026-11-05T10:00:00+09:00", "posts": [
         dict(id="2118245757576937652", latest_id="2118245757576937653",
              edit_ids=["2118245757576937652", "2118245757576937653"],
-             kind="original", analysis={"keep": True}, metrics={"likes": 2},
+             kind="original", text="저장된 기존 본문", analysis={"keep": True}, metrics={"likes": 2},
              created_at="2026-11-05T16:35:18+09:00")],
         "counts": {"total": 1, "analysis_eligible": 1, "analyzed": 1}}
 
@@ -29,6 +29,60 @@ def feed(*items):
 
 
 class MergeTests(unittest.TestCase):
+    def test_migrates_legacy_link_only_without_changing_original_or_losing_analysis(self):
+        db = baseline()
+        legacy = db["posts"][0]
+        legacy["text"] = "https://t.co/news"
+        original = copy.deepcopy(db)
+        payload = feed(dict(row(), text="네!"))
+        result = merge(db, payload, NOW)
+        self.assertEqual(db, original)
+        self.assertEqual(result["counts"], dict(total=2, analysis_eligible=1, analyzed=0))
+        migrated = result["posts"][1]
+        self.assertEqual(migrated, dict(legacy, analysis=None, archived_analysis=legacy["analysis"],
+                                        content_kind="link_only"))
+        self.assertEqual(result, merge(result, payload, NOW))
+
+    def test_preserves_legacy_post_with_corresponding_verified_links(self):
+        db = baseline()
+        legacy = db["posts"][0]
+        legacy["text"] = "https://t.co/xyz"
+        link = "https://example.org/shorts/xyz"
+        item = dict(row(legacy["latest_id"]), text="<1111.mp4>", content_kind="video_only",
+                    media_links=[link, link])
+        result = merge(db, feed(item), NOW)
+        post = result["posts"][0]
+        self.assertEqual(post["text"], legacy["text"])
+        self.assertEqual(post["media_links"], [link])
+        self.assertEqual(post["content_kind"], "video_only")
+        self.assertIsNone(post["analysis"])
+        self.assertEqual(post["archived_analysis"], legacy["analysis"])
+        self.assertEqual(result, merge(result, feed(item), NOW))
+
+    def test_verified_nontext_posts_retained_but_excluded(self):
+        for kind, text in [("link_only", "https://example.org/"), ("media_only", ""),
+                           ("video_only", "<1111.mp4>\nhttps://youtu.be/test")]:
+            item = dict(row(), text=text, content_kind=kind)
+            result = merge(baseline(), feed(item), NOW)
+            self.assertEqual(result["counts"], dict(total=2, analysis_eligible=1, analyzed=1))
+            self.assertEqual(result["posts"][0]["text"], text)
+            self.assertEqual(result["posts"][0]["content_kind"], kind)
+            self.assertEqual(result, merge(result, feed(item), NOW))
+
+    def test_malformed_content_or_links_rejected(self):
+        for fields in [dict(text=""), dict(text=" ", content_kind="text"), dict(content_kind="bogus"),
+                       dict(media_links="https://x.com"), dict(media_links=["javascript:test()"]),
+                       dict(media_links=["https://user:secret@site.com"])]:
+            with self.assertRaises(ValueError):
+                merge(baseline(), feed(dict(row(), **fields)), NOW)
+
+    def test_mismatched_copy_does_not_suppress_existing_text(self):
+        db = baseline()
+        item = dict(row(db["posts"][0]["latest_id"]), text="", content_kind="media_only")
+        result = merge(db, feed(item), NOW)
+        self.assertEqual(result["posts"], db["posts"])
+        self.assertEqual(result["counts"], db["counts"])
+
     def test_idempotent_and_legacy_untouched(self):
         db = baseline()
         payload = feed(row(), row(), row(db["posts"][0]["latest_id"]))
@@ -95,6 +149,8 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(latest["text"], last["text"])
         self.assertEqual(latest["kind"], "reply")
         self.assertIsNone(latest["analysis"])
+        self.assertEqual(latest["analysis_history"], [
+            {"latest_id": first_id, "text": first["text"], "analysis": {"old": True}}])
         self.assertEqual(result["counts"]["analyzed"], 1)
         self.assertIsNone(latest["metrics"]["views"])
         self.assertEqual(result, merge(result, batch, NOW + timedelta(minutes=1)))
