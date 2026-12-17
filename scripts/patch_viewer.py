@@ -1,14 +1,15 @@
 """Reapply the supplemental UI to the prebuilt tracker. No JS build tools needed.
 
 Run after restoring the original viewer. Stop before writing anything if a new
-bundle changes one of the expected call sites. All new UI lives in x-coverage.js.
+bundle changes one of the expected call sites. New UI lives in the x-coverage and x-polls modules.
 """
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 IMPORT = ('import {renderCoverage,metricsNote,renderPostSource,renderStatusFilter,analysisStatus,'
-          'analysisNotice,postHeadline,hasSharedLink} from "./x-coverage.js?v=2";\n')
+          'analysisNotice,postHeadline,hasSharedLink} from "./x-coverage.js?v=2";'
+          'import {weeklyPoints,renderPollSummary,renderPollSources,pollView,renderPollToggle} from "./x-polls.js?v=1";\n')
 STATUS = (
     'O.jsxs("div",{className:"status-line",children:[O.jsxs("span",{children:['
     'O.jsx("b",{children:Zr(e.counts.total)}),"개 게시물 · ",O.jsx("b",{children:Zr(e.counts.analyzed)}),'
@@ -16,6 +17,34 @@ STATUS = (
     'qf(e.last_success||e.imported_at)," KST · ",e.mode==="local"?"로컬 전문 조회":"원문·통계·AI 분석 조회"]})]})'
 )
 CHANGES = [
+    ('const[a,o]=ae.useState("전체"),[u,s]=ae.useState(!1);ae.useEffect(()=>{const h=matchMedia',
+     'const[a,o]=ae.useState("전체"),[u,s]=ae.useState(!1),[focusPoll,setFocusPoll]=ae.useState(!1);ae.useEffect(()=>{const h=matchMedia', 1),
+    ('h.setOption({animation:!1,grid:{top:u?64',
+     'h.setOption(pollView({animation:!1,grid:{top:u?64', 1),
+    ('handleSize:8}]}),h.on("click",C=>{C.data?.period',
+     'handleSize:8}]},t,focusPoll)),h.on("click",C=>{C.data?.period', 1),
+    ('[e,t,r,n,a,u]),O.jsxs(O.Fragment',
+     '[e,t,r,n,a,u,focusPoll]),O.jsxs(O.Fragment', 1),
+    ('O.jsx(K9,{posts:e.posts,polls:e.polls,interval:u,onPick:T})',
+     'O.jsx(K9,{posts:e.posts,polls:e.polls,interval:u,onPick:T},u)', 1),
+    ('회 · 긍정률 축 30~70%', '회 · 주간 긍정률', 1),
+    # Keep the time series, source disclosure and post navigation on the same week.
+    ('data:t.filter(w=>w.agency===C).map(w=>({value:[(w.week_start||w.end_date)+"T12:00:00+09:00",w.approval],survey:w,symbol:w.approval_provenance==="provided_reconstructed"?"emptyCircle":"circle"}))',
+     'data:weeklyPoints(t,C)', 1),
+    ('C.data.survey.published_at?Or(C.data.survey.published_at):"미확인"',
+     'C.data.survey.published_at?C.data.survey.published_at.slice(0,10):"미확인"', 1),
+    ('C.data?.survey&&n(C.data.survey.week_start||C.data.survey.end_date)',
+     'C.data?.survey&&n(C.data.survey.week_start||C.data.survey.end_date,"week")', 1),
+    ('const T=ae.useCallback(D=>{const[E,L]=j9(D,u);d(N=>({...N,from:E,to:L})),o("게시물")}',
+     'const T=ae.useCallback((D,unit=u)=>{const[E,L]=j9(D,unit);d(N=>({...N,from:E,to:L})),o("게시물")}', 1),
+    ('O.jsx("div",{ref:c,className:"chart",role:"img","aria-label":"목적별 게시물 수와 게시량 이동평균 추세선, 조사주 기준 주간 긍정률. 긍정률 축은 30~70%."})]})}function Q9',
+     'renderPollSummary(O,t,a),renderPollToggle(O,focusPoll,setFocusPoll),O.jsx("div",{ref:c,className:"chart",role:"img","aria-label":"목적별 게시물 수와 게시량 이동평균 추세선, 조사주 기준 주간 긍정률. 조사기관별 주간 변화를 표시합니다."}),renderPollSources(O,t,a)]})}function Q9', 1),
+    ('지지율은 제공하신 주간 XLSX의 수치입니다. 원자료에서 추정·역산으로 표시한 항목은 해당 상태를 보존하며 실제 발표일로 간주하지 않습니다.',
+     '지지율은 기존 주간 자료와 한국갤럽·아시아경제 발표를 대조한 조사주별 긍정률입니다. 기존 추정 기간과 역산 수치는 구분해 표시합니다.', 1),
+    ('조사주 기준 원자료 수치. 추정 기간·역산 표시를 보존합니다.',
+     '조사주 기준 · 점을 누르면 그 주의 게시물을 볼 수 있습니다.', 1),
+    ('["최신 주간 지지율",w[0]?w[0].approval+"%":"—"',
+     '[w[0]?w[0].agency+" 주간 지지율":"주간 지지율",w[0]?w[0].approval+"%":"—"', 1),
     ('r.mode==="public"&&O.jsx("p",{className:"note",children:"원문에서 추출한 근거 문장은 로컬 화면에서 확인할 수 있습니다."})',
      'e.analysis.model==="Codex"&&O.jsx("p",{className:"note",children:"Codex가 이 게시물의 본문을 직접 읽고 평가했습니다. 인용 구절은 수집한 본문과 대조했습니다."})', 1),
     ('AI는 문맥에 따라 다섯 언어 특성을 각각 1~5점으로 평가합니다. 1점은 해당 특성이 거의 없음을 뜻하며 총점은 만들지 않습니다. 실제 본문 구절을 근거로 선택하고 코드로 검증합니다. 모델·분석일시·프롬프트 버전을 보존합니다.',

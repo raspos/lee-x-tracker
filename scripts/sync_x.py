@@ -9,8 +9,10 @@ from urllib.parse import urlsplit
 
 if __package__:
     from .review_x import content_kind, counts, eligible
+    from .weekly_polls import attach_approval
 else:
     from review_x import content_kind, counts, eligible
+    from weekly_polls import attach_approval
 
 ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD = ROOT / "data/dashboard.json"
@@ -165,7 +167,7 @@ def merge(db, feed, now):
     # A failed or stale fetch must never migrate or reclassify old records.
     totals = db["counts"]
     if incoming:
-        posts = [classify(post) for post in posts]
+        posts = attach_approval([classify(post) for post in posts], db.get("polls", []))
         totals = {**totals, **counts(posts)}
     posts.sort(key=lambda p: instant(p["created_at"]), reverse=True)
     info = dict(checked_at=feed["checked_at"], latest_post_at=posts[0]["created_at"],
