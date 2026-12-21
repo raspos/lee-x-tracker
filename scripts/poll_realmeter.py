@@ -148,8 +148,11 @@ def collect(fetch, since, today):
     for week, poll in sorted(candidates.items()):
         day = date.fromisoformat(poll["published_at"])
         matches = sorted(set((p, u) for p, u in articles if p.date() == day))
-        if not matches and week == since and day < today:
-            # The HTTPS feed rolls off by the following day. This week is already on file.
+        if not matches and day < today and (week == since or week < max(candidates)):
+            # A missing earlier article must not block the next independently verified week.
+            # Leave any gap visible and never interpolate.
+            if week != since:
+                print("Unconfirmed historical release, leaving gap", day)
             continue
         for pub, url in matches[:2]:
             if _verify(fetch(url), url, pub, poll):

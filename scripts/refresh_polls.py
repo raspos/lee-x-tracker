@@ -106,6 +106,35 @@ def collect(name, fetch, since, today):
     return load(fetch, since, today)
 
 
+def verified_release(name, fetch, since, today):
+    """Only the repository owner can dispatch the local collector's public evidence."""
+    if (os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or os.environ.get("GITHUB_REPOSITORY") != "raspos/lee-x-tracker"
+            or os.environ.get("GITHUB_ACTOR") != "raspos"
+            or os.environ.get("GITHUB_REF") != "refs/heads/main"):
+        raise ValueError("not an owner dispatch")
+    raw = os.environ["VERIFIED_ROWS"]
+    if len(raw) > 2500:
+        raise ValueError("payload too large")
+    items = json.loads(raw)
+    if not isinstance(items, list) or not 1 <= len(items) <= 2:
+        raise ValueError("invalid weekly submission")
+    for row in items:
+        if not isinstance(row, dict) or set(row) != set(FIELDS):
+            raise ValueError("unexpected columns")
+        if not all(isinstance(v, str) for v in row.values()):
+            raise ValueError("unexpected field types")
+        url = (r"https://www\.gallup\.co\.kr/gallupdb/reportContent\.asp\?seqNo=[0-9]+"
+               if name == "gallup" else r"https://www\.news1\.kr/politics/[a-z-]+/[0-9]{6,10}")
+        if (not re.fullmatch(url, row["source_url"]) or row["agency"] != AGENCIES[name]
+                or not re.fullmatch(r"\d{4}-\d\d-\d\d", row["published_at"])):
+            raise ValueError("invalid source or publication date")
+        start, end, pub = (date.fromisoformat(row[k]) for k in ("start_date", "end_date", "published_at"))
+        if not (since <= start < end <= pub <= min(today, end + timedelta(days=7))):
+            raise ValueError("invalid release period")
+    return items
+
+
 def serialize(base, rows):
     from io import StringIO
     out = StringIO(newline="")
@@ -178,13 +207,17 @@ def main():
     parser.add_argument("--agency", choices=[*AGENCIES, "all"], default="all")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    submitted = bool(os.environ.get("VERIFIED_ROWS"))
+    if submitted and args.agency == "all":
+        raise SystemExit("select one publication")
     errors = []
     for name, label in AGENCIES.items():
         if args.agency not in (name, "all"):
             continue
         fetch = PublicSource()
         try:
-            added, parsed = refresh(name, fetch, datetime.now(KST), apply=args.apply)
+            added, parsed = refresh(name, fetch, datetime.now(KST), apply=args.apply,
+                                    loader=verified_release if submitted else collect)
             summary = f"{label} · 원문 대조 {len(parsed)}건 · 추가 {len(added)}건"
             if not added:
                 summary += " · 신규 발표 대기"
