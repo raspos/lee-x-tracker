@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 IMPORT = ('import {renderCoverage,metricsNote,renderPostSource,renderStatusFilter,analysisStatus,'
           'analysisNotice,postHeadline,hasSharedLink} from "./x-coverage.js?v=2";'
-          'import {weeklyPoints,renderPollSummary,renderPollSources,pollView,renderPollToggle} from "./x-polls.js?v=1";\n')
+          'import {weeklyPoints,renderPollSummary,renderPollSources,pollView,renderPollToggle} from "./x-polls.js?v=2";\n')
 STATUS = (
     'O.jsxs("div",{className:"status-line",children:[O.jsxs("span",{children:['
     'O.jsx("b",{children:Zr(e.counts.total)}),"개 게시물 · ",O.jsx("b",{children:Zr(e.counts.analyzed)}),'

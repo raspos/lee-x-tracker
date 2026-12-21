@@ -41,8 +41,10 @@ def check_view(page, agencies):
     series = page.evaluate("""() => window.__pollChart.getOption().series
         .filter(s=>s.yAxisIndex===1).map(s=>[s.name,s.data.map(d=>[d.survey?.week_start,d.value[1]])])""")
     assert [name for name, _ in series] == agencies
+    bounds = page.evaluate("() => window.__pollChart.getOption().yAxis[1]")
     for name, items in series:
         rows = sorted([r for r in DB["polls"] if r["agency"] == name], key=lambda r: r["week_start"])
+        assert all(bounds["min"] <= row["approval"] <= bounds["max"] for row in rows), name
         assert [pair for pair in items if pair[0]] == [[r["week_start"], r["approval"]] for r in rows]
         gaps = sum((date.fromisoformat(b["week_start"]) - date.fromisoformat(a["week_start"])).days > 7
                    for a, b in zip(rows, rows[1:]))

@@ -72,7 +72,18 @@ export function renderPollSources(jsx, polls, selected) {
 
 // Use a common time window and scale even when switching between the two surveys.
 export function pollView(options, polls, focused) {
-  if (!focused || !polls.length) return options;
+  if (!polls.length) return options;
+  if (!focused) {
+    // Keep the usual scale, extending it only when a weekly point would be clipped.
+    const axis = options.yAxis[1];
+    const rates = polls.map(p => p.approval).filter(Number.isFinite);
+    if (!rates.length) return options;
+    const min = Math.max(0, Math.min(axis.min, Math.floor((Math.min(...rates) - 1) / 10) * 10));
+    const max = Math.min(100, Math.max(axis.max, Math.ceil((Math.max(...rates) + 1) / 10) * 10));
+    // The post-volume trend (z=5) must not intercept clicks on a survey marker.
+    const series = options.series.map(s => s.yAxisIndex === 1 ? {...s, z: 6} : s);
+    return {...options, series, yAxis: [options.yAxis[0], {...axis, min, max}]};
+  }
   const end = Math.max(...polls.map(p => Date.parse(p.week_start)));
   const start = end - 9 * 7 * DAY;
   const values = polls.filter(p => Date.parse(p.week_start) >= start).map(p => p.approval);
