@@ -21,11 +21,14 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Verify merge invariants
         run: |
+          python -m pip install --disable-pip-version-check beautifulsoup4==4.14.3
           python -m unittest discover -s scripts -p 'test_*.py'
           python scripts/review_x.py check
       - name: Validate and sync published posts
@@ -45,6 +48,7 @@ jobs:
           git commit -m "chore: sync verified X posts and coverage"
           git push origin HEAD:main
           gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          python scripts/check_public_data.py
       - name: Flag missing, stale or invalid feeds
         if: steps.sync.outcome == 'failure'
         run: exit 1

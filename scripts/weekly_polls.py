@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import re
 from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -31,6 +32,8 @@ def read_polls(path=LEDGER):
             key = agency, week
             published = datetime.fromisoformat(row["published_at"])
             date_only = len(row["published_at"]) == 10
+            if agency == "리얼미터" and re.fullmatch(r"https://www\.news1\.kr/politics/[a-z-]+/\d+", row["source_url"]):
+                host, name, provenance = "www.news1.kr", "리얼미터 주간 발표 · 뉴스1 대조", "crosschecked_report"
             if (key in keys or row["source_url"] in links or link.scheme != "https" or link.netloc != host
                     or (not date_only and published.utcoffset() != timedelta(hours=9))
                     or published.date() < end

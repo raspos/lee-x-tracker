@@ -51,7 +51,7 @@ export function renderPollSources(jsx, polls, selected) {
     jsx.jsx("summary", {children: "조사 원문과 방법 보기 · " + rows.length + "회"}),
     jsx.jsx("p", {children: "그래프는 조사 주의 월요일에 주간 긍정률을 표시합니다. 점을 누르면 해당 주의 게시물이 열립니다. 조사값이 없는 주는 선을 끊었습니다."}),
     jsx.jsx("p", {children: "전국 만 18세 이상 대상 · 95% 신뢰수준. 한국갤럽은 자체 전화면접, 리얼미터는 아시아경제 의뢰 무선 자동응답 조사로, 조사 방식과 문항에 차이가 있습니다."}),
-    jsx.jsx("p", {children: "게시물 상세와 지지율 필터에는 게시 당시 발표된 값을 씁니다. 발표 시각이 없는 한국갤럽 자료는 발표 다음 날부터 반영합니다."}),
+    jsx.jsx("p", {children: "게시물 상세와 지지율 필터에는 게시 당시 발표된 값을 씁니다. 발표 시각이 확인되지 않는 조사는 발표 다음 날부터 반영합니다."}),
     jsx.jsx("div", {className: "poll-list", tabIndex: 0, role: "region", "aria-label": "주간 지지율 조사 원문", children: rows.map(row =>
       jsx.jsxs("div", {className: "poll-row", "data-poll-week": row.week_start, children: [
         jsx.jsxs("div", {children: [
@@ -61,10 +61,11 @@ export function renderPollSources(jsx, polls, selected) {
         ]}),
         jsx.jsxs("span", {children: [range(row), " 조사 · ", row.sample_size.toLocaleString("ko-KR"),
           "명 · 표본오차 ±", row.margin.toFixed(1), "%p · 응답률 ", row.response_rate.toFixed(1), "%"]}),
-        /^https:\/\/www\.(gallup\.co\.kr|asiae\.co\.kr)\//.test(row.source_url) &&
+        /^https:\/\/www\.(?:gallup\.co\.kr\/|asiae\.co\.kr\/|news1\.kr\/politics\/[a-z-]+\/\d+$)/.test(row.source_url) &&
           jsx.jsx("a", {href: row.source_url, target: "_blank", rel: "noopener noreferrer",
             "aria-label": row.source_note + " " + date(row.published_at) + " 원문",
-            children: row.agency === "한국갤럽" ? "갤럽 원문 ↗" : "아시아경제 원문 ↗"})
+            children: row.agency === "한국갤럽" ? "갤럽 원문 ↗" :
+              row.source_url.startsWith("https://www.news1.kr/") ? "뉴스1 대조 기사 ↗" : "아시아경제 원문 ↗"})
       ]}, row.agency + row.week_start)
     )})
   ]});
