@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import tempfile
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.robotparser import RobotFileParser
@@ -49,9 +49,18 @@ class PublicSource:
                 if r.status != 200:
                     raise ValueError("unexpected HTTP response")
                 body = r.read(4_000_001)
+                kind = ("rss" if b"<rss" in body[:1024].lower() else
+                        "html" if b"<html" in body[:2048].lower() else "other")
+                print(host, r.status, r.headers.get_content_type(), len(body), kind)
                 if not body or len(body) > 4_000_000:
                     raise ValueError("missing or oversized response")
                 return body
+        except (URLError, TimeoutError) as exc:
+            cause = getattr(exc, "reason", exc)
+            print(host, "HTTP" if isinstance(exc, HTTPError) else "connection",
+                  getattr(exc, "code", None), type(cause).__name__, getattr(cause, "errno", None),
+                  getattr(cause, "verify_message", ""))
+            raise
         finally:
             self.last[host] = time.monotonic()
 
