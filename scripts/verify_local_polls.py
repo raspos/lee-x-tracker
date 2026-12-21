@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "raspos/lee-x-tracker"
@@ -27,13 +28,31 @@ PUBLICATIONS = {
 
 
 def gh(*args):
+    # Reading this public repo should not spawn an authenticated CLI or ask
+    # the desktop credential manager to unlock when no release has changed.
+    if args[0] == "api":
+        endpoint = args[1]
+        if not endpoint.startswith("repos/" + REPO + "/") or ".." in endpoint:
+            raise ValueError("unexpected snapshot path")
+        accept = "application/vnd.github.raw+json" if "/contents/" in endpoint else "application/vnd.github+json"
+        url = "https://api.github.com/" + endpoint
+        with urlopen(Request(url, headers={"Accept": accept, "User-Agent": "databrew-verified-polls"}), timeout=24) as r:
+            if r.status != 200 or r.geturl() != url:
+                raise ValueError("unexpected snapshot response")
+            data = r.read(16_000_001)
+            if not data or len(data) > 16_000_000:
+                raise ValueError("invalid snapshot size")
+            return data
+    if args[:3] != ("workflow", "run", "weekly-polls.yml"):
+        raise ValueError("unexpected dispatch")
     # No shell or interactive prompts. Do not echo subprocess output on failure.
     env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_HOST="github.com")
     for name in ("GH_DEBUG", "GH_FORCE_TTY"):
         env.pop(name, None)
     executable = str(Path(os.environ["ProgramFiles"]) / "GitHub CLI/gh.exe") if os.name == "nt" else "gh"
     result = subprocess.run([executable, *args], env=env, stdin=subprocess.DEVNULL,
-                            capture_output=True, timeout=60)
+                            capture_output=True, timeout=60,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode:
         raise RuntimeError("GitHub command failed")
     return result.stdout
